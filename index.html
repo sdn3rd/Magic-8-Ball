@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <title>Magic 8 Ball - Ask and Shake for Answers</title>
+    
+    <!-- SEO basics -->
+    <meta name="description" content="Interactive Magic 8 Ball with physics-based shake detection. Ask a question and shake your device or drag to get mystical answers!"/>
+    <meta name="keywords" content="magic 8 ball, fortune teller, mystical answers, interactive, physics, shake detection"/>
+    <meta name="author" content="Magic 8 Ball App"/>
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website"/>
+    <meta property="og:title" content="Magic 8 Ball - Interactive Fortune Teller"/>
+    <meta property="og:description" content="Ask a question and shake for mystical answers! Interactive Magic 8 Ball with realistic physics."/>
+    
+    <style>
+        /* Default to dark theme */
+        :root {
+            --bg-0: 12 12 14;
+            --bg-1: 20 20 24;
+            --navy: 44 54 78;
+            --navy-d: 31 35 50;
+            --maroon: 128 0 32;
+            --purple: 128 0 128;
+            --gold: 212 175 55;
+            --pink-d: 176 36 92;
+            --blur: clamp(60px, 12vmin, 140px);
+            --bleed: 28vmax;
+            --text-color: 255 255 255;
+            --text-shadow: 0 3px 6px rgba(0,0,0,0.3);
+        }
+
+        /* Light theme override */
+        @media (prefers-color-scheme: light) {
+            :root {
+                --bg-0: 232 232 236;
+                --bg-1: 246 246 250;
+                --text-color: 22 22 26;
+                --text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            }
+        }
+        
+        * { 
+            box-sizing: border-box; 
+            margin: 0; 
+            padding: 0; 
+        }
+        
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(180deg, rgb(var(--bg-1)) 0%, rgb(var(--bg-0)) 100%);
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            width: 100%;
+        }
+        
+        .glow-bg {
+            position: fixed;
+            inset: calc(-1 * var(--bleed));
+            z-index: -2;
+            pointer-events: none;
+            background:
+                radial-gradient(60vmax 45vmax at 58% 42%, rgba(var(--gold)/0.85) 0%, rgba(var(--gold)/0.45) 20%, rgba(var(--gold)/0.0) 58%),
+                radial-gradient(52vmax 40vmax at 46% 52%, rgba(var(--maroon)/0.75) 0%, rgba(var(--maroon)/0.0) 55%),
+                radial-gradient(65vmax 50vmax at 82% 18%, rgba(var(--purple)/0.85) 0%, rgba(var(--purple)/0.4) 22%, rgba(var(--purple)/0.0) 58%),
+                radial-gradient(72vmax 52vmax at 14% 38%, rgba(var(--navy)/0.9) 0%, rgba(var(--navy)/0.45) 24%, rgba(var(--navy)/0.0) 62%);
+            filter: blur(var(--blur));
+            animation: floaty 28s ease-in-out infinite alternate;
+        }
+
+        @keyframes floaty { 
+            0% { transform: translate3d(0,0,0); } 
+            100% { transform: translate3d(1.6vmax,-1.6vmax,0); } 
+        }
+        
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            z-index: 1;
+        }
+        
+        .title {
+            color: rgb(var(--text-color));
+            font-size: 24px;
+            font-weight: bold;
+            text-align: center;
+            text-shadow: var(--text-shadow);
+            margin: 0 auto 10px auto;
+            width: 100%;
+            display: block;
+            opacity: 0;
+            animation: titleFadeIn 0.8s ease forwards;
+            animation-delay: 0.3s;
+        }
+        
+        @keyframes titleFadeIn {
+            to { opacity: 1; }
+        }
+        
+        .ball-container {
+            position: relative;
+            width: min(85vw, 440px);
+            height: min(85vw, 440px);
+            max-width: 440px;
+            max-height: 440px;
+            cursor: grab;
+            opacity: 0;
+            transform: scale(0.95);
+            animation: fadeInScale 0.8s ease forwards;
+            animation-delay: 0.5s;
+        }
+        
+        @keyframes fadeInScale {
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        
+        .ball-container.dragging {
+            cursor: grabbing;
+        }
+        
+        svg {
+            filter: drop-shadow(0 22px 60px rgba(0,0,0,0.45)) drop-shadow(0 10px 22px rgba(0,0,0,0.35));
+            user-select: none;
+            position: absolute;
+            transition: transform 0.05s linear;
+            width: 100%;
+            height: 100%;
+        }
+        
+        @media (prefers-color-scheme: light) {
+            svg {
+                filter: drop-shadow(0 12px 40px rgba(0,0,0,0.18)) drop-shadow(0 6px 18px rgba(0,0,0,0.12));
+            }
+        }
+        
+        .ball-container.dragging svg {
+            transition: none;
+        }
+        
+        @keyframes shakeMotion {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            10% { transform: translate(-8px, -3px) rotate(-3deg); }
+            20% { transform: translate(10px, 2px) rotate(2deg); }
+            30% { transform: translate(-6px, 5px) rotate(-2deg); }
+            40% { transform: translate(7px, -4px) rotate(3deg); }
+            50% { transform: translate(-9px, 3px) rotate(-1deg); }
+            60% { transform: translate(5px, -2px) rotate(2deg); }
+            70% { transform: translate(-7px, 4px) rotate(-3deg); }
+            80% { transform: translate(8px, -3px) rotate(1deg); }
+            90% { transform: translate(-4px, 2px) rotate(-1deg); }
+        }
+        
+        .shaking {
+            animation: shakeMotion 0.5s ease-in-out;
+        }
+        
+        .answer-text {
+            opacity: 0;
+            font-family: system-ui, -apple-system, sans-serif;
+            font-size: 10px;
+            font-weight: bold;
+            fill: white;
+            text-anchor: middle;
+            text-transform: uppercase;
+            pointer-events: none;
+        }
+        
+        .answer-text.show {
+            animation: answerFadeIn 1.5s forwards;
+            animation-delay: 1.5s;
+        }
+        
+        @keyframes answerFadeIn {
+            to { opacity: 1; }
+        }
+        
+        #liquidOverlay {
+            opacity: 0;
+            transition: opacity 0.3s ease-out;
+        }
+        
+        #liquidOverlay.animating {
+            animation: liquidSwirl 3s ease-out;
+        }
+        
+        #triangleWindow {
+            transition: transform 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        @keyframes liquidSwirl {
+            0% { opacity: 0; }
+            20% { opacity: 1; }
+            80% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+        
+        .white-overlay {
+            position: fixed;
+            inset: 0;
+            background: white;
+            z-index: 100;
+            pointer-events: none;
+            opacity: 1;
+            transition: opacity 2s ease-out;
+        }
+
+        .white-overlay.fade-out {
+            opacity: 0;
+        }
+
+        .motion-btn {
+            position: fixed;
+            left: 20px;
+            bottom: 20px;
+            width: 32px;
+            height: 32px;
+            z-index: 100;
+            display: none;
+            opacity: 0.7;
+            transition: all 0.3s ease;
+            appearance: none;
+            border: 0;
+            background: transparent;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+
+        .motion-btn.show {
+            display: flex;
+        }
+
+        .motion-btn:hover {
+            opacity: 1;
+            transform: scale(1.1);
+        }
+
+        .motion-btn svg {
+            width: 100%;
+            height: 100%;
+            fill: rgb(var(--text-color));
+            transition: fill 0.3s ease;
+        }
+
+        .github-link {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 32px;
+            height: 32px;
+            z-index: 100;
+            opacity: 0.7;
+            transition: all 0.3s ease;
+        }
+
+        .github-link:hover {
+            opacity: 1;
+            transform: scale(1.1);
+        }
+
+        .github-link svg {
+            width: 100%;
+            height: 100%;
+            fill: rgb(var(--text-color));
+            transition: fill 0.3s ease;
+        }
+
+        .instructions {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 25px;
+            font-size: 14px;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            text-align: center;
+            max-width: 90vw;
+        }
+
+        .instructions.show {
+            opacity: 1;
+        }
+
+        @media (prefers-color-scheme: light) {
+            .instructions {
+                background: rgba(255,255,255,0.9);
+                color: rgb(var(--text-color));
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .title {
+                font-size: 20px;
+                padding: 0 20px;
+                width: 100%;
+                color: rgb(var(--text-color));
+            }
+            .instructions {
+                font-size: 13px;
+                padding: 10px 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="white-overlay" id="overlay"></div>
+    <div class="glow-bg"></div>
+    <div class="container">
+        <h1 class="title">Ask your question and shake me for an answer!</h1>
+        
+        <div class="ball-container" id="ballContainer">
+            <svg id="magic8ball" width="440" height="440" viewBox="0 0 440 440" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <!-- Main ball gradient with proper lighting -->
+                    <radialGradient id="ballGradient" cx="35%" cy="25%" r="80%">
+                        <stop offset="0%" stop-color="#2a2a2a"/>
+                        <stop offset="30%" stop-color="#1a1a1a"/>
+                        <stop offset="70%" stop-color="#0d0d0d"/>
+                        <stop offset="100%" stop-color="#000000"/>
+                    </radialGradient>
+                    
+                    <!-- Inner circle gradient -->
+                    <radialGradient id="innerCircleGradient" cx="40%" cy="30%" r="70%">
+                        <stop offset="0%" stop-color="#1a1a1a"/>
+                        <stop offset="50%" stop-color="#0d0d0d"/>
+                        <stop offset="100%" stop-color="#000000"/>
+                    </radialGradient>
+                    
+                    <!-- Highlight gradient for the shine -->
+                    <radialGradient id="shineGradient" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="rgba(255,255,255,0.6)"/>
+                        <stop offset="40%" stop-color="rgba(255,255,255,0.3)"/>
+                        <stop offset="70%" stop-color="rgba(255,255,255,0.1)"/>
+                        <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+                    </radialGradient>
+                    
+                    <!-- Shadow gradient for depth -->
+                    <radialGradient id="shadowGradient" cx="70%" cy="75%" r="40%">
+                        <stop offset="0%" stop-color="rgba(0,0,0,0)"/>
+                        <stop offset="50%" stop-color="rgba(0,0,0,0.3)"/>
+                        <stop offset="100%" stop-color="rgba(0,0,0,0.6)"/>
+                    </radialGradient>
+                    
+                    <filter id="innerShadow">
+                        <feGaussianBlur in="SourceAlpha" stdDeviation="4"/>
+                        <feOffset dx="0" dy="3" result="offsetblur"/>
+                        <feFlood flood-color="#000000" flood-opacity="0.7"/>
+                        <feComposite in2="offsetblur" operator="in"/>
+                        <feMerge>
+                            <feMergeNode/>
+                            <feMergeNode in="SourceGraphic"/>
+                        </feMerge>
+                    </filter>
+                    
+                    <filter id="ballShadowDark">
+                        <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+                        <feOffset dx="0" dy="0" result="offsetblur"/>
+                        <feFlood flood-color="#ffffff" flood-opacity="0.15"/>
+                        <feComposite in2="offsetblur" operator="in"/>
+                        <feMerge>
+                            <feMergeNode/>
+                            <feMergeNode in="SourceGraphic"/>
+                        </feMerge>
+                    </filter>
+                </defs>
+                
+                <!-- Main black ball -->
+                <circle cx="220" cy="220" r="205" fill="url(#ballGradient)" stroke="#000" stroke-width="2" filter="url(#ballShadowDark)"/>
+                
+                <!-- Shadow overlay for more depth -->
+                <circle cx="220" cy="220" r="205" fill="url(#shadowGradient)" opacity="0.8"/>
+                
+                <!-- Main highlight/shine - properly sized and positioned -->
+                <ellipse cx="170" cy="130" rx="95" ry="75" fill="url(#shineGradient)" transform="rotate(-15 170 130)"/>
+                
+                <!-- Secondary smaller highlight for extra realism -->
+                <ellipse cx="160" cy="120" rx="35" ry="25" fill="rgba(255,255,255,0.4)" transform="rotate(-20 160 120)"/>
+                
+                <!-- Inner viewing circle -->
+                <circle cx="220" cy="220" r="90" fill="url(#innerCircleGradient)" filter="url(#innerShadow)"/>
+                
+                <g id="triangleWindow" transform-origin="220 220">
+                    <path d="M 220 165 L 275 270 L 165 270 Z" 
+                          fill="#001970" 
+                          stroke="#000033" 
+                          stroke-width="1"/>
+                    
+                    <path d="M 220 170 L 270 265 L 170 265 Z" 
+                          fill="#0033cc" 
+                          opacity="0.9"/>
+                </g>
+                
+                <g id="liquidOverlay">
+                    <circle cx="220" cy="220" r="88" fill="#000000"/>
+                </g>
+                
+                <g class="answer-text" id="answerText">
+                    <text x="220" y="220">
+                        <tspan x="220" dy="0"></tspan>
+                    </text>
+                </g>
+                
+                <!-- Number 8 circle with proper highlight -->
+                <circle cx="220" cy="80" r="30" fill="white"/>
+                <!-- Small highlight on the 8 circle -->
+                <ellipse cx="210" cy="70" rx="8" ry="6" fill="rgba(255,255,255,0.8)"/>
+                <text x="220" y="92" font-family="system-ui, sans-serif" font-size="38" font-weight="bold" text-anchor="middle" fill="black">8</text>
+            </svg>
+        </div>
+    </div>
+
+    <div class="instructions" id="instructions">
+        Drag the ball around or shake your device to get an answer!
+    </div>
+
+    <button id="enableMotionBtn" class="motion-btn" title="Enable shake detection">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <g fill="currentColor">
+                <!-- Phone body -->
+                <path d="M7 2 C6 2 5 3 5 4 L5 20 C5 21 6 22 7 22 L17 22 C18 22 19 21 19 20 L19 4 C19 3 18 2 17 2 Z M7 4 L17 4 L17 18 L7 18 Z"/>
+                <!-- Home button -->
+                <circle cx="12" cy="19.5" r="1"/>
+                <!-- Screen -->
+                <rect x="7" y="4" width="10" height="14" fill="none" stroke="currentColor" stroke-width="0.5"/>
+            </g>
+            <!-- Upper right shake lines -->
+            <path d="M17 5 L19.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+            <path d="M16 7 L17.5 6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+            <!-- Lower left shake lines -->
+            <path d="M7 19 L4.5 20.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+            <path d="M8 17 L6.5 18" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+        </svg>
+    </button>
+
+    <a href="https://github.com/yourusername/magic-8-ball" target="_blank" rel="noopener noreferrer" class="github-link" title="View source code on GitHub">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 1C5.923 1 1 5.923 1 12c0 4.867 3.149 8.979 7.521 10.436.55.096.756-.233.756-.522 0-.262-.013-1.128-.013-2.049-2.764.509-3.479-.674-3.699-1.292-.124-.317-.66-1.293-1.127-1.554-.385-.207-.936-.715-.014-.729.866-.014 1.485.797 1.691 1.128.99 1.663 2.571 1.196 3.204.907.096-.715.385-1.196.701-1.471-2.448-.275-5.005-1.224-5.005-5.432 0-1.196.426-2.186 1.128-2.956-.111-.275-.496-1.402.11-2.915 0 0 .921-.288 3.024 1.128a10.193 10.193 0 0 1 2.75-.371c.936 0 1.871.123 2.75.371 2.104-1.43 3.025-1.128 3.025-1.128.605 1.513.221 2.64.111 2.915.701.77 1.127 1.747 1.127 2.956 0 4.222-2.571 5.157-5.019 5.432.399.344.743 1.004.743 2.035 0 1.471-.014 2.654-.014 3.025 0 .289.206.632.756.522C19.851 20.979 23 16.854 23 12c0-6.077-4.922-11-11-11Z"/>
+        </svg>
+    </a>
+
+    <script>
+        // Fade out white overlay on load
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                document.getElementById('overlay').classList.add('fade-out');
+            }, 100);
+        });
+        
+        const responses = [
+            "IT IS CERTAIN",
+            "IT IS DECIDEDLY SO", 
+            "WITHOUT A DOUBT",
+            "YES DEFINITELY",
+            "YOU MAY RELY ON IT",
+            "AS I SEE IT YES",
+            "MOST LIKELY",
+            "OUTLOOK GOOD",
+            "YES",
+            "SIGNS POINT TO YES",
+            "REPLY HAZY TRY AGAIN",
+            "ASK AGAIN LATER",
+            "BETTER NOT TELL YOU NOW",
+            "CANNOT PREDICT NOW",
+            "CONCENTRATE AND ASK AGAIN",
+            "DON'T COUNT ON IT",
+            "MY REPLY IS NO",
+            "MY SOURCES SAY NO",
+            "OUTLOOK NOT SO GOOD",
+            "VERY DOUBTFUL"
+        ];
+        
+        const responseLayouts = {
+            "YES": { 
+                lines: ["YES"], 
+                rotation: 0
+            },
+            "IT IS CERTAIN": { 
+                lines: ["IT IS", "CERTAIN"], 
+                rotation: 0
+            },
+            "IT IS DECIDEDLY SO": { 
+                lines: ["IT IS", "DECIDEDLY", "SO"], 
+                rotation: 0
+            },
+            "WITHOUT A DOUBT": { 
+                lines: ["WITHOUT", "A", "DOUBT"], 
+                rotation: 180
+            },
+            "YES DEFINITELY": { 
+                lines: ["YES", "DEFINITELY"], 
+                rotation: 0
+            },
+            "YOU MAY RELY ON IT": { 
+                lines: ["YOU MAY", "RELY", "ON IT"], 
+                rotation: 180
+            },
+            "AS I SEE IT YES": { 
+                lines: ["AS I", "SEE IT", "YES"], 
+                rotation: 180
+            },
+            "MOST LIKELY": { 
+                lines: ["MOST", "LIKELY"], 
+                rotation: 0
+            },
+            "OUTLOOK GOOD": { 
+                lines: ["OUTLOOK", "GOOD"], 
+                rotation: 180
+            },
+            "SIGNS POINT TO YES": { 
+                lines: ["SIGNS", "POINT", "TO YES"], 
+                rotation: 180
+            },
+            "REPLY HAZY TRY AGAIN": { 
+                lines: ["REPLY", "HAZY", "TRY", "AGAIN"], 
+                rotation: 0
+            },
+            "ASK AGAIN LATER": { 
+                lines: ["ASK", "AGAIN", "LATER"], 
+                rotation: 0
+            },
+            "BETTER NOT TELL YOU NOW": { 
+                lines: ["BETTER", "NOT", "TELL YOU", "NOW"], 
+                rotation: 180
+            },
+            "CANNOT PREDICT NOW": { 
+                lines: ["CANNOT", "PREDICT", "NOW"], 
+                rotation: 180
+            },
+            "CONCENTRATE AND ASK AGAIN": { 
+                lines: ["CONCENTRATE", "AND", "ASK", "AGAIN"], 
+                rotation: 180
+            },
+            "DON'T COUNT ON IT": { 
+                lines: ["DON'T", "COUNT", "ON IT"], 
+                rotation: 180
+            },
+            "MY REPLY IS NO": { 
+                lines: ["MY", "REPLY", "IS NO"], 
+                rotation: 180
+            },
+            "MY SOURCES SAY NO": { 
+                lines: ["MY", "SOURCES", "SAY NO"], 
+                rotation: 0
+            },
+            "OUTLOOK NOT SO GOOD": { 
+                lines: ["OUTLOOK", "NOT SO", "GOOD"], 
+                rotation: 180
+            },
+            "VERY DOUBTFUL": { 
+                lines: ["VERY", "DOUBTFUL"], 
+                rotation: 0
+            }
+        };
+        
+        const ball = document.getElementById('magic8ball');
+        const ballContainer = document.getElementById('ballContainer');
+        const answerText = document.getElementById('answerText');
+        const liquidOverlay = document.getElementById('liquidOverlay');
+        const triangleWindow = document.getElementById('triangleWindow');
+        const motionBtn = document.getElementById('enableMotionBtn');
+        const instructions = document.getElementById('instructions');
+        
+        let isShaking = false;
+        let lastShakeTime = 0;
+        
+        let isDragging = false;
+        let currentX = 0;
+        let currentY = 0;
+        let initialX;
+        let initialY;
+        let xOffset = 0;
+        let yOffset = 0;
+        let velocityX = 0;
+        let velocityY = 0;
+        let lastX = 0;
+        let lastY = 0;
+        let shakeIntensity = 0;
+        const maxDragDistance = 60;
+
+        // Motion detection
+        let motionState = 'unknown';
+        let motionSeen = false;
+        let lastShakeAt = 0;
+
+        // Detect iOS devices
+        const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || 
+                      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        
+        let isSimulator = false;
+        if (isIOS && navigator.platform === 'MacIntel') {
+            isSimulator = true;
+        }
+
+        // Alternative shake detection values
+        let lastMotionX = null, lastMotionY = null, lastMotionZ = null;
+
+        // High-pass filter state  
+        let gX = 0, gY = 0, gZ = 0;
+        const ALPHA = 0.8;
+        const SHAKE_THRESHOLD = 4;
+        const SHAKE_DELTA_THRESHOLD = 15;
+        const SHAKE_DEBOUNCE_MS = 400;
+
+        function setMotionUI() {
+            if (!motionBtn) return;
+
+            if (isIOS && (motionState === 'unknown' || motionState === 'prompt' || motionState === 'denied')) {
+                motionBtn.classList.add('show');
+            } else {
+                motionBtn.classList.remove('show');
+            }
+        }
+
+        async function requestMotionPermission() {
+            motionState = 'prompt';
+            setMotionUI();
+
+            try {
+                if (typeof DeviceMotionEvent !== 'undefined' &&
+                    typeof DeviceMotionEvent.requestPermission === 'function') {
+                    const res = await DeviceMotionEvent.requestPermission();
+                    if (res === 'granted') {
+                        window.addEventListener('devicemotion', handleMotion, { passive: true });
+                        motionState = 'granted';
+                        console.log('Motion detection enabled!');
+                        if (isSimulator) {
+                            alert('Note: Shake detection doesn\'t work in iOS Simulator.\nTest on a real device for full functionality.');
+                        }
+                    } else {
+                        motionState = 'denied';
+                        console.log('Motion permission denied');
+                    }
+                } else if ('DeviceMotionEvent' in window) {
+                    window.addEventListener('devicemotion', handleMotion, { passive: true });
+                    motionState = 'granted';
+                    console.log('Motion detection enabled!');
+                } else {
+                    motionState = 'unsupported';
+                    console.log('Device motion not supported');
+                }
+            } catch (err) {
+                motionState = 'denied';
+                console.error('Error requesting motion permission:', err);
+            }
+
+            setMotionUI();
+        }
+
+        function handleMotion(e) {
+            const accel = e.acceleration;
+            const accelWithGravity = e.accelerationIncludingGravity;
+            
+            if (!accel && !accelWithGravity) return;
+            
+            motionSeen = true;
+            
+            let x, y, z;
+            
+            if (accel && accel.x !== null) {
+                x = accel.x || 0;
+                y = accel.y || 0;
+                z = accel.z || 0;
+            } else if (accelWithGravity && accelWithGravity.x !== null) {
+                x = accelWithGravity.x || 0;
+                y = accelWithGravity.y || 0;
+                z = accelWithGravity.z || 0;
+                
+                // Delta method detection
+                if (lastMotionX !== null && lastMotionY !== null && lastMotionZ !== null) {
+                    const deltaX = Math.abs(x - lastMotionX);
+                    const deltaY = Math.abs(y - lastMotionY);
+                    const deltaZ = Math.abs(z - lastMotionZ);
+                    const totalDelta = deltaX + deltaY + deltaZ;
+                    
+                    if (totalDelta > SHAKE_DELTA_THRESHOLD) {
+                        const now = performance.now();
+                        if ((now - lastShakeAt) > SHAKE_DEBOUNCE_MS) {
+                            lastShakeAt = now;
+                            triggerAnswer();
+                            return;
+                        }
+                    }
+                }
+                
+                lastMotionX = x;
+                lastMotionY = y;
+                lastMotionZ = z;
+                
+                // High-pass filter method
+                gX = ALPHA * gX + (1 - ALPHA) * x;
+                gY = ALPHA * gY + (1 - ALPHA) * y;
+                gZ = ALPHA * gZ + (1 - ALPHA) * z;
+                
+                x = x - gX;
+                y = y - gY;
+                z = z - gZ;
+            } else {
+                return;
+            }
+
+            const mag = Math.sqrt(x*x + y*y + z*z);
+            const now = performance.now();
+
+            if (mag > SHAKE_THRESHOLD && (now - lastShakeAt) > SHAKE_DEBOUNCE_MS) {
+                lastShakeAt = now;
+                triggerAnswer();
+            }
+        }
+        
+        function getRandomResponse() {
+            return responses[Math.floor(Math.random() * responses.length)];
+        }
+        
+        function triggerAnswer() {
+            if (isShaking) return;
+            isShaking = true;
+            
+            ball.classList.add('shaking');
+            
+            answerText.classList.remove('show');
+            const textElement = answerText.querySelector('text');
+            while (textElement.children.length > 1) {
+                textElement.removeChild(textElement.lastChild);
+            }
+            textElement.querySelector('tspan').textContent = '';
+            
+            liquidOverlay.classList.remove('animating');
+            
+            const response = getRandomResponse();
+            const layout = responseLayouts[response];
+            
+            setTimeout(() => {
+                liquidOverlay.classList.add('animating');
+                triangleWindow.style.transformOrigin = '220px 220px';
+                triangleWindow.style.transform = `rotate(${layout.rotation + 720}deg)`;
+            }, 100);
+            
+            setTimeout(() => {
+                ball.classList.remove('shaking');
+                const textElement = answerText.querySelector('text');
+                const firstTspan = textElement.querySelector('tspan');
+                
+                const fontSize = 10;
+                textElement.style.fontSize = `${fontSize}px`;
+                
+                const numLines = layout.lines.length;
+                const lineHeight = fontSize * 1.2;
+                const totalTextHeight = (numLines - 1) * lineHeight;
+                const ballCenter = 220;
+                let yStart = ballCenter - (totalTextHeight / 2);
+                
+                // Fixed triangle text centering
+                if (layout.rotation === 0) {
+                    yStart += 8;  // Move down for upright triangles
+                } else if (layout.rotation === 180) {
+                    yStart -= 15; // Move up more for upside down triangles
+                }
+                
+                firstTspan.textContent = layout.lines[0];
+                firstTspan.setAttribute('y', yStart);
+                
+                for (let i = 1; i < layout.lines.length; i++) {
+                    const newTspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+                    newTspan.setAttribute('x', '220');
+                    newTspan.setAttribute('dy', lineHeight);
+                    newTspan.textContent = layout.lines[i];
+                    textElement.appendChild(newTspan);
+                }
+                
+                answerText.classList.add('show');
+                
+                setTimeout(() => {
+                    isShaking = false;
+                    liquidOverlay.classList.remove('animating');
+                    triangleWindow.style.transition = 'none';
+                    triangleWindow.style.transform = `rotate(${layout.rotation}deg)`;
+                    setTimeout(() => {
+                        triangleWindow.style.transition = 'transform 1.5s cubic-bezier(0.4, 0, 0.2, 1)';
+                    }, 50);
+                }, 3000);
+            }, 800);
+        }
+        
+        function setTranslate(xPos, yPos, el) {
+            el.style.transform = `translate(${xPos}px, ${yPos}px)`;
+        }
+        
+        function dragStart(e) {
+            e.preventDefault();
+            
+            if (e.type === "touchstart") {
+                initialX = e.touches[0].clientX - xOffset;
+                initialY = e.touches[0].clientY - yOffset;
+            } else {
+                initialX = e.clientX - xOffset;
+                initialY = e.clientY - yOffset;
+            }
+            
+            if (e.target.closest('#magic8ball')) {
+                isDragging = true;
+                ballContainer.classList.add('dragging');
+                lastX = 0;
+                lastY = 0;
+                shakeIntensity = 0;
+            }
+        }
+        
+        function dragEnd(e) {
+            if (isDragging) {
+                isDragging = false;
+                ballContainer.classList.remove('dragging');
+                
+                if (shakeIntensity > 200) {
+                    setTranslate(0, 0, ball);
+                    currentX = 0;
+                    currentY = 0;
+                    xOffset = 0;
+                    yOffset = 0;
+                    
+                    if (!isShaking) {
+                        triggerAnswer();
+                    }
+                } else {
+                    ball.style.transition = 'transform 0.3s ease-out';
+                    setTranslate(0, 0, ball);
+                    setTimeout(() => {
+                        ball.style.transition = 'transform 0.05s linear';
+                        currentX = 0;
+                        currentY = 0;
+                        xOffset = 0;
+                        yOffset = 0;
+                    }, 300);
+                }
+            }
+        }
+        
+        function drag(e) {
+            if (isDragging) {
+                e.preventDefault();
+                
+                let rawX, rawY;
+                
+                if (e.type === "touchmove") {
+                    rawX = e.touches[0].clientX - initialX;
+                    rawY = e.touches[0].clientY - initialY;
+                } else {
+                    rawX = e.clientX - initialX;
+                    rawY = e.clientY - initialY;
+                }
+                
+                velocityX = rawX - lastX;
+                velocityY = rawY - lastY;
+                const speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
+                shakeIntensity += speed;
+                
+                lastX = rawX;
+                lastY = rawY;
+                
+                const distance = Math.sqrt(rawX * rawX + rawY * rawY);
+                
+                if (distance > maxDragDistance) {
+                    const excess = distance - maxDragDistance;
+                    const elasticDistance = maxDragDistance + (excess * 0.15);
+                    const maxElastic = maxDragDistance * 1.3;
+                    
+                    const finalDistance = Math.min(elasticDistance, maxElastic);
+                    const scale = finalDistance / distance;
+                    currentX = rawX * scale;
+                    currentY = rawY * scale;
+                } else {
+                    currentX = rawX;
+                    currentY = rawY;
+                }
+                
+                xOffset = currentX;
+                yOffset = currentY;
+                
+                setTranslate(currentX, currentY, ball);
+            }
+        }
+        
+        // Event listeners
+        ballContainer.addEventListener('mousedown', dragStart);
+        document.addEventListener('mouseup', dragEnd);
+        document.addEventListener('mousemove', drag);
+        
+        ballContainer.addEventListener('touchstart', dragStart, { passive: false });
+        document.addEventListener('touchend', dragEnd);
+        document.addEventListener('touchmove', drag, { passive: false });
+        
+        // Motion permission button
+        if (motionBtn) {
+            motionBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                requestMotionPermission();
+            });
+        }
+
+        // Initialize
+        setTimeout(() => {
+            instructions.classList.add('show');
+            setTimeout(() => {
+                instructions.classList.remove('show');
+            }, 5000);
+        }, 1500);
+
+        if (isIOS) {
+            setMotionUI();
+        }
+        
+        console.log('🎱 Magic 8 Ball loaded! Ask a question and shake your device or drag the ball for an answer.');
+    </script>
+</body>
+</html>
